@@ -2,4 +2,80 @@
 # The cpecontainers catalogue reads this file from the default branch.
 apiVersion: cpecontainers.io/v1alpha1
 kind: CompatibilityRecords
-records: []
+records:
+  - appVersion: 0.1.0
+    date: 2026-12-14
+    firmware:
+      name: prplOS
+      version: 5.2.1
+      build: r0+32319-24d86c7a82
+      architecture: x86-64
+      target: emulated
+    executionEnvironment: generic (lxc:5.0.3)
+    evidence:
+      tier: reproduced
+      harness: https://github.com/ispx-limited/cpe-labs
+      procedure: https://github.com/cpecontainers/app-template/blob/main/docs/testing.md
+    result: pass
+    measured:
+      # The execution unit's MemoryInUse, the highest read: 416 KB at
+      # start, 944 KB after its tests had run.
+      memoryBytes: 944000
+    checks:
+      - name: install
+        result: pass
+        note: Installed by InstallDU() from ghcr.io by its amd64 tag, with HostObject for the Broker's sockets.
+      - name: usp-broker
+        result: pass
+        note: Registered Device.LMAP.; the gateway's agent served Add, Set, Delete and Get of its tables.
+      - name: capabilities
+        result: pass
+        note: TaskCapability listed TR-471 capacity, TR-143 download and TR-143 upload.
+      - name: policy
+        result: pass
+        note: A periodic event with RandomnessSpread, three tasks and a schedule of four actions ran TR-471 downstream and upstream and TR-143 download and upload against diagd 0.3.0, all status 0.
+      - name: report
+        result: pass
+        note: Each run wrote a Report; a Controller subscribed to ObjectCreation on Device.LMAP.Report. through the Broker was notified of it.
+      - name: reboot
+        result: pass
+        note: After a reboot the app started and registered again, with no policy until a Controller writes one.
+      - name: uninstall
+        result: pass
+        note: Device.LMAP. left the gateway's data model.
+  - appVersion: 0.1.0
+    date: 2026-12-14
+    firmware:
+      name: RDK-B
+      version: 2026Q1
+      build: rdk-generic-broadband-image-armefi64-rdk-broadband-20261210003214
+      architecture: arm64
+      target: emulated
+    executionEnvironment: default (dsm, Dobby)
+    evidence:
+      tier: reproduced
+      harness: https://github.com/ispx-limited/cpe-labs
+      procedure: https://github.com/cpecontainers/app-template/blob/main/docs/testing.md
+    result: pass
+    measured:
+      # Resident memory, read to the nearest kilobyte.
+      memoryBytes: 544000
+    checks:
+      - name: install
+        result: pass
+        note: Installed by InstallDU() from the release's lmap-rdkb-arm64.tar, in its own network namespace with the Broker's sockets bound in.
+      - name: usp-broker
+        result: pass
+        note: Registered Device.LMAP.; the gateway's agent served Add, Set and Get of its tables.
+      - name: capabilities
+        result: pass
+        note: TaskCapability listed TR-143 download and upload only; this firmware has no TR-471, and the capacity actions reported status 2.
+      - name: policy
+        result: pass
+        note: The TR-143 download, a 5 second time-based download from diagd 0.3.0, and the upload completed with status 0; diagd counted the same bytes.
+      - name: report
+        result: pass
+        note: Each run wrote a Report; a Controller subscribed to ObjectCreation through the Broker was notified of it.
+      - name: uninstall
+        result: pass
+        note: The process stopped and Device.LMAP. left the gateway's data model.
