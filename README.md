@@ -114,27 +114,32 @@ Both gateways emulated in
 through its own USP agent as a Controller would, against
 [diagd](https://github.com/ispx-limited/diagd) 0.3.0 as the test server.
 
-**prplOS 5.2.1** (x86-64), the agent run beside the firmware:
+**prplOS 5.2.1** (x86-64), 0.1.0 installed by `InstallDU()` from
+ghcr.io by its `amd64` tag:
 
 - a policy of one periodic event, three tasks and one schedule of four
   actions ran TR-471 downstream and upstream and TR-143 download and
-  upload, every 2 minutes, each start moved by up to 20 seconds of
+  upload every 2 minutes, each start moved by up to 20 seconds of
   RandomnessSpread; the Report carried each result, its options and the
   cycle number;
 - a Controller subscribed on the Broker was notified of each Report;
 - an Immediate event ran its schedule once, at once;
 - a MeasurementSuppression went Active, and the next run of the schedule
   was counted as suppressed and not run;
-- 668 KB resident, two threads.
+- after a reboot the app registered again, with no policy until one was
+  written;
+- 416 KB in use at start, 944 KB after its tests had run.
 
-**RDK-B 2026Q1** (64-bit Arm), installed as a container by `dsm` from
-this repository's bundle, in its own network namespace:
+**RDK-B 2026Q1** (64-bit Arm), 0.1.0 installed by `dsm` from the
+release's bundle, in its own network namespace:
 
 - the same policy: the gateway's TaskCapability lists the two TR-143
   tests only, the capacity actions reported status 2, the TR-143
   download (diagd's `?time=5`) and upload completed, and the Report and
   its notification reached the Controller;
-- 464 KB resident.
+- 544 KB resident.
+
+Each run is recorded in `compatibility.yaml`.
 
 ## Settings
 
