@@ -12,12 +12,11 @@
       "additionalGids": []
     },
     "args": [
-      "/usr/bin/app"
+      "/usr/bin/lmap"
     ],
     "cwd": "/",
     "env": [
-      "PATH=/usr/bin",
-      "APP_INTERVAL_SECONDS=60"
+      "PATH=/usr/bin"
     ],
     "capabilities": {
       "bounding": [
@@ -59,7 +58,7 @@
     "path": "rootfs",
     "readonly": true
   },
-  "hostname": "app",
+  "hostname": "lmap",
   "mounts": [
     {
       "destination": "/tmp",
@@ -84,12 +83,13 @@
       ]
     },
     {
-      "destination": "/etc/resolv.conf",
+      "destination": "/var/run/usp",
       "type": "bind",
-      "source": "/etc/resolv.conf",
+      "source": "/var/run/usp",
       "options": [
-        "bind",
-        "ro"
+        "rbind",
+        "nosuid",
+        "nodev"
       ]
     },
     {
@@ -129,6 +129,9 @@
       },
       {
         "type": "mount"
+      },
+      {
+        "type": "network"
       }
     ],
     "maskedPaths": [
