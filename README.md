@@ -1,162 +1,183 @@
-# app-template
+# app-sample-lmap
 
-A starting point for an app that runs on a broadband gateway.
+A sample app from [cpecontainers](https://github.com/cpecontainers): an
+LMAP measurement agent for a broadband gateway. It serves TR-181's
+`Device.LMAP.` and runs the gateway's own TR-471 and TR-143 speed tests
+on the schedules a Controller writes there.
 
-It holds everything around the app and almost no app: a static build
-for three architectures, an image that contains only the binary, a size
-budget that CI enforces, signed releases, a manifest, and a procedure
-for proving an install on real gateway firmware. The code is a
-heartbeat of about a hundred lines, there so that all of that can be
-seen working before the first line of a real app is written.
+An ACS that runs a speed test on every gateway itself has to start each
+one, wait, and collect each result: hundreds of thousands of sessions
+for one test of a fleet. LMAP (RFC 7594, RFC 8193) moves the schedule to
+the gateway. The ACS writes one policy, the same for every gateway:
+tasks, events and the schedules that join them. Each gateway then runs
+it on its own clock, spread across a window by the event's
+RandomnessSpread, and keeps the results as Reports the ACS reads or is
+notified of. TR-181 has modelled this since LMAP was published, but
+neither prplOS nor RDK-B implements `Device.LMAP.`. This app is that
+implementation, installed as a container.
 
-[app-sample-probe](https://github.com/cpecontainers/app-sample-probe) is an app built from
-this template.
+The tests are the firmware's own, started through its data model, so
+they run in the firmware's own path and, where the chipset has one, its
+hardware offload. The app adds the schedule, not another test client.
 
-## The space an app gets
+It is built from the
+[cpecontainers app template](https://github.com/cpecontainers/app-template),
+on the [usp](https://github.com/cpecontainers/usp) library.
 
-A gateway is a networking appliance with a little room left over. Plan
-for an app container of about 16 MB of memory and a few megabytes of
-disk for everything in it; some gateways give no more. The gateway's
-total memory is not the number that matters.
+## What a gateway can run
 
-The heartbeat, measured, is the floor an app starts from:
+| Task registry entry | Test | Options |
+|---|---|---|
+| `urn:cpecontainers-io:lmap:tr471-ip-capacity` | TR-471 maximum IP-layer capacity, `Device.IP.Diagnostics.IPLayerCapacityMetrics.` | `server` (required), `direction` (`downstream`, the default, or `upstream`), `duration` (seconds, 5 to 60, default 10) |
+| `urn:cpecontainers-io:lmap:tr143-download` | TR-143 `Device.IP.Diagnostics.DownloadDiagnostics.` | `url` (required) |
+| `urn:cpecontainers-io:lmap:tr143-upload` | TR-143 `Device.IP.Diagnostics.UploadDiagnostics.` | `url` (required), `bytes` (default 10000000) |
 
-| | |
-|---|---|
-| Binary, armv7 | 364 KB |
-| Binary, aarch64 | 351 KB |
-| Binary, x86_64 and the image | 380 KB |
-| Resident memory, running on prplOS 5.2.1 | 344 KB |
-| Processes and threads | 1 |
-| Writes to storage | none |
+Any task can also take `idle-interface`, a `Device.IP.Interface.{i}.`
+path, and `idle-kbps` (default 2000). Before the test the agent reads
+that interface's byte counters over five seconds, and while the line
+carries more than `idle-kbps` it waits a minute and reads again, ten
+times, before giving up with `Busy`. Which interface is the WAN differs
+by firmware, so the policy names it.
 
-Three choices keep an app near it:
+Each measurement agent lists in `TaskCapability.` the tests the
+gateway's data model has, checked when the app starts. A Controller can
+read it before choosing what to send.
 
-- **One static binary in an empty image.** No shell, no libc, no base
-  layer. What the image holds is what the gateway stores and loads.
-- **No TLS library.** One is about a megabyte. The heartbeat reports
-  over plain HTTP; add TLS when the app needs it and state what it
-  cost.
-- **Bounded everything.** A fixed number of sockets and buffers, totals
-  and not samples, nothing kept that grows.
+An action's options are added after its task's, and a name given twice
+takes the later value. Options are read in their `Order`.
 
-## Run it
+## A policy
 
-```bash
-cargo run -- --once
-APP_INTERVAL_SECONDS=5 APP_COLLECTOR_URL=http://collector.example/reports cargo run
+A Controller writes a policy with ordinary USP Add and Set. This one
+measures upstream capacity every night, starting between 01:00 and
+05:00 UTC:
+
+```
+Add  Device.LMAP.MeasurementAgent.             Enable=true, Identifier=<uuid>
+Add  Device.LMAP.Event.                        Name=nightly, Type=CalendarTiming,
+                                               RandomnessSpread=14400, Enable=true
+Set  Device.LMAP.Event.1.CalendarTimer.        ScheduleHoursOfDay=1
+Add  Device.LMAP.MeasurementAgent.1.Task.      Name=capacity, Enable=true
+Add  Device.LMAP.MeasurementAgent.1.Task.1.Registry.
+                                               RegistryEntry=urn:cpecontainers-io:lmap:tr471-ip-capacity,
+                                               Enable=true
+Add  Device.LMAP.MeasurementAgent.1.Task.1.Option.
+                                               Name=server, Value=diag.example.net, Enable=true
+Add  Device.LMAP.MeasurementAgent.1.Schedule.  Name=nightly, Start=Device.LMAP.Event.1
+Add  Device.LMAP.MeasurementAgent.1.Schedule.1.Action.
+                                               Task=Device.LMAP.MeasurementAgent.1.Task.1, Enable=true
+Add  Device.LMAP.MeasurementAgent.1.Schedule.1.Action.1.Option.
+                                               Name=direction, Value=upstream, Enable=true
+Set  Device.LMAP.MeasurementAgent.1.Schedule.1. Enable=true
 ```
 
-Settings are environment variables, because that is the one channel
-every software module runtime gives an app at install.
+A test run now, on one gateway, is an event of `Type=Immediate` and a
+schedule that starts on it.
+
+## Reports
+
+Each run of a schedule writes one `Device.LMAP.Report.{i}.`, with a
+`Result.{i}.` for each action that ran: the task, schedule and action
+names, the event's time, the action's start and end, the cycle number
+when the event has a CycleInterval, the tags, the options used, and one
+`ReportTable.{i}.` row. A Controller subscribed to ObjectCreation on
+`Device.LMAP.Report.` is notified of each new Report.
+
+| Test | ColumnLabels |
+|---|---|
+| Capacity | `status,mbps,loss-ratio,milliseconds,detail` |
+| Download, upload | `status,mbps,bytes,milliseconds,detail` |
+
+`status` is the firmware's `DiagnosticsState` when it has one, such as
+`Complete` or `Error_RejectedByRemote`, or the agent's own. A comma in
+`detail` is written as a semicolon. `Result.Status` is an integer:
+
+| Status | Meaning |
+|---|---|
+| 0 | Complete |
+| 1 | The firmware's test ended in an error state, named in `status` |
+| 2 | The gateway's data model does not have the test |
+| 3 | The task is not one the agent runs, or an option is missing or wrong |
+| 4 | The gateway refused to set up or start the test |
+| 5 | The test did not end within its duration and two minutes |
+| 6 | The line stayed busy |
+| 7 | The Broker could not be reached |
+| 8 | Not run: the schedule's Duration or End passed, or a suppression with StopRunning began |
+
+The last 32 Reports are kept; the oldest is deleted first, with an
+ObjectDeletion notification.
+
+## Seen working
+
+Both gateways emulated in
+[cpe-labs](https://github.com/ispx-limited/cpe-labs), each driven
+through its own USP agent as a Controller would, against
+[diagd](https://github.com/ispx-limited/diagd) 0.3.0 as the test server.
+
+**prplOS 5.2.1** (x86-64), the agent run beside the firmware:
+
+- a policy of one periodic event, three tasks and one schedule of four
+  actions ran TR-471 downstream and upstream and TR-143 download and
+  upload, every 2 minutes, each start moved by up to 20 seconds of
+  RandomnessSpread; the Report carried each result, its options and the
+  cycle number;
+- a Controller subscribed on the Broker was notified of each Report;
+- an Immediate event ran its schedule once, at once;
+- a MeasurementSuppression went Active, and the next run of the schedule
+  was counted as suppressed and not run;
+- 668 KB resident, two threads.
+
+**RDK-B 2026Q1** (64-bit Arm), installed as a container by `dsm` from
+this repository's bundle, in its own network namespace:
+
+- the same policy: the gateway's TaskCapability lists the two TR-143
+  tests only, the capacity actions reported status 2, the TR-143
+  download (diagd's `?time=5`) and upload completed, and the Report and
+  its notification reached the Controller;
+- 464 KB resident.
+
+## Settings
+
+The policy comes from a Controller. The environment only says where the
+Broker is:
 
 | Variable | Sets | Default |
 |---|---|---|
-| `APP_INTERVAL_SECONDS` | Time between heartbeats | 60 |
-| `APP_COLLECTOR_URL` | `http://` URL each heartbeat is posted to | none |
+| `LMAP_CLIENT_SOCKET` | The Broker's socket for clients, to run the tests | `/var/run/usp/broker_agent_path`, then `/run/usp/broker_agent_path` |
+| `LMAP_SERVICE_SOCKET` | The Broker's socket for Services, to serve `Device.LMAP.` | `/var/run/usp/broker_controller_path`, then `/run/usp/broker_controller_path` |
 
-Each heartbeat is one line on stdout and, with a collector, one POST:
-
-```json
-{"app":"app","version":"0.0.0","time":1796938963,"count":1}
-```
-
-On a gateway stdout usually goes nowhere, so the POST is the only sign
-of life anyone outside can see. An app needs one.
-
-## Start an app from it
-
-Use this repository as a template, then:
-
-1. Rename `app`: the package in `Cargo.toml`, the binary in
-   `Dockerfile`, `.github/workflows/release-please.yml`,
-   `.github/workflows/ci.yml` and `rdkb/config.json`, and the name in
-   `app.yaml`.
-2. Replace `src/main.rs` with the app. `src/report.rs`, the HTTP POST,
-   is worth keeping. Keep the settings in the environment, and report
-   what the container could not do instead of failing quietly.
-3. Give `rdkb/config.json` what the app needs on RDK-B: its settings
-   and their defaults in `env`, and the mounts. It shares the gateway's
-   network and resolver as it stands; a USP Service also needs the
-   Broker's sockets, `/var/run/usp`, bound in.
-4. Set the app's size budget in `app.yaml` and
-   `.github/workflows/ci.yml`. Raise it deliberately, with the reason.
-5. Run the procedure in [docs/testing.md](docs/testing.md) and keep
-   what it showed.
-
-Name the repository for what it is. In the cpecontainers organisation a
-sample app is `app-sample-<name>` and a maintained app is
-`app-<name>`; `app-template` is this repository and no app takes that
-name. The image is published under the repository's name, so the two
-never differ. Repositories elsewhere are named as their owners like.
-
-`app.yaml` says what the app is, what it ships and what it needs from a
-gateway. List what it needs under `spec.requires`, by the names in the
-index's [features.yaml](https://github.com/cpecontainers/index/blob/main/features.yaml),
-each as required or optional, with what the app does without it. The
-catalogue shows each with its description, and
-[cpecontainers.io/features](https://cpecontainers.io/features/) lists
-them all with how a gateway provides each. A need no name covers is
-added there by pull request, not invented in one app.
-
-[docs/gateways.md](docs/gateways.md) is what a gateway gives an app and
-what it withholds without saying so. Read it before the first install:
-on each firmware it describes, a mistake can end with the app reported
-as running and doing nothing.
-
-## Releases
-
-Merging the Release PR tags the version and publishes, from the release
-workflow: static binaries for armv7, aarch64 and x86_64 with
-`SHA256SUMS` and a build provenance attestation each, and an image for
-the same three architectures at `ghcr.io/<owner>/<repo>:<version>`,
-signed with cosign's keyless signing. `image.txt` on the release gives
-the image by digest.
-
-Each architecture's image is also tagged by itself, `<version>-amd64`,
-`<version>-arm64` and `<version>-armv7`, for gateways whose puller
-cannot read a multi-architecture image. `images-by-architecture.txt` on
-the release lists them by digest, and each is signed.
-
-Two settings belong to the repository's owner:
-
-- The Release PR is opened by the workflow. Allow it under Settings,
-  Actions, General, "Allow GitHub Actions to create and approve pull
-  requests", for the organisation and the repository. Without it the
-  release workflow fails on its first run.
-- A new package on `ghcr.io` starts private. Make it public in the
-  package's settings after the first release.
-
-RDK-B pulls no image. Its software module manager fetches a tar of an
-OCI bundle over HTTP and runs it with Dobby, so each release also
-carries `<name>-rdkb-arm64.tar` and `<name>-rdkb-armv7.tar`, around the
-same binaries and in the same sums and attestations. An install passes
-an app no settings on RDK-B; they are in the bundle. To change one,
-make a bundle around the released binary:
-
-```bash
-rdkb/bundle.sh app-aarch64-unknown-linux-musl arm64 app.tar \
-  APP_COLLECTOR_URL=http://collector.example/reports
-```
-
-Serve it over HTTP from a host whose name has a dot in it, and install
-it by URL with `ExecutionEnvRef="default"`.
-
-No gateway we know of checks a signature at install. The signatures are
-for whoever serves the package to the gateway to check first.
-
-This repository publishes no releases of its own; its release workflow
-is switched off here and runs in the repositories made from it.
+Each result is also one line of JSON on stdout.
 
 ## Limitations
 
-- `http://` collectors only, and no credentials.
-- Settings are read at start. Changing one is a reinstall or a restart.
-- The heartbeat has run on prplOS 5.2.1 (x86-64, emulated) and, from
-  its bundles, on RDK-B 2026Q1 (64-bit Arm, emulated). The gateway
-  notes also cover OpenWrt, from runs of
-  [app-sample-probe](https://github.com/cpecontainers/app-sample-probe). Nothing here says
-  anything runs on other firmware, or on hardware.
-- The RDK-B bundles have run on the 64-bit Arm reference image only,
-  the armv7 one as a 32-bit process on its 64-bit kernel. Neither has
-  run on a 32-bit gateway.
+- **Nothing is kept across a restart.** A reboot or an update of the app
+  starts it with no policy and no Reports; the Controller writes the
+  policy again.
+- **Actions run one after another**, whatever ExecutionMode says: a
+  gateway runs one diagnostic at a time.
+- **Reports stay on the gateway.** `CommunicationChannel.`,
+  `Controller.` and `Action.OutputDestination` are not implemented, and
+  a Report is not sent anywhere; the Controller reads it or is notified
+  of it.
+- **Events:** Startup is taken as Immediate, since the agent has no
+  configuration until a Controller writes one. ControllerLost and
+  ControllerConnected never occur. A periodic timer with no StartTime
+  runs on multiples of its Interval since the epoch. In a calendar
+  timer, an empty minutes or seconds field means 0 and any other empty
+  field means every value; days of the month and of the week must both
+  match.
+- **Suppression:** Start and End are honoured when they name one-off or
+  Immediate events. A suppression with no SuppressionMatch suppresses
+  every schedule.
+- **Left out of the object:** the measurement agent's credentials and
+  EventLog, and a result's `Conflict.` and `ReportTable.{i}.Registry.`.
+- **TR-069 cannot reach it.** The object is served to USP Controllers
+  through the Broker. Neither firmware's TR-069 client offers it to an
+  ACS.
+- **RDK-B gives test times to the second.** A test that starts and ends
+  in the same second has no rate, and a short one is rough: use a
+  duration-based download URL and an upload of several seconds.
+- **TR-471 runs with jumbo sizes off.** With them on and the 1500 byte
+  MTU option prplOS sends by default, its client cannot send upstream.
+  A test server has to accept that combination: OB-UDPST's own server
+  must be started with `-j -T`; diagd accepts any.

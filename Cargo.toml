@@ -1,10 +1,13 @@
 [package]
-name = "app"
+name = "lmap"
 version = "0.0.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "A starting point for an app that runs on a broadband gateway"
+description = "An LMAP measurement agent that runs a broadband gateway's own speed tests"
 publish = false
+
+[dependencies]
+usp = { git = "https://github.com/cpecontainers/usp", tag = "v0.4.0" }
 
 # Size first. A gateway's app container can be as small as a few megabytes
 # of disk and memory for everything in it.

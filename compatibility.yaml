@@ -1,0 +1,5 @@
+# Where lmap has been run, one record per firmware build.
+# The cpecontainers catalogue reads this file from the default branch.
+apiVersion: cpecontainers.io/v1alpha1
+kind: CompatibilityRecords
+records: []
