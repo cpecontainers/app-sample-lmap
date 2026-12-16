@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/cpecontainers/app-sample-lmap/compare/v0.1.0...v0.2.0) (2026-12-16)
+
+
+### Added
+
+* a linux/mips64 build, for big-endian Octeon gateways ([#4](https://github.com/cpecontainers/app-sample-lmap/issues/4)) ([abd4245](https://github.com/cpecontainers/app-sample-lmap/commit/abd42453ff5fd3625933ae45c9f97f6d52291844))
+
 ## 0.1.0 (2026-12-14)
 
 
