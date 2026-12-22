@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/cpecontainers/app-sample-lmap/compare/v0.2.0...v0.2.1) (2026-12-22)
+
+
+### Fixed
+
+* stop when the gateway stops the app, on every runtime ([#6](https://github.com/cpecontainers/app-sample-lmap/issues/6)) ([e0c60b5](https://github.com/cpecontainers/app-sample-lmap/commit/e0c60b5b7aec5ffe92decbba6d0774af8ec490ba))
+
 ## [0.2.0](https://github.com/cpecontainers/app-sample-lmap/compare/v0.1.0...v0.2.0) (2026-12-16)
 
 
