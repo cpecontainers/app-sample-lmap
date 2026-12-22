@@ -7,7 +7,7 @@ description = "An LMAP measurement agent that runs a broadband gateway's own spe
 publish = false
 
 [dependencies]
-usp = { git = "https://github.com/cpecontainers/usp", tag = "v0.4.0" }
+usp = { git = "https://github.com/cpecontainers/usp", tag = "v0.5.0" }
 
 # Size first. A gateway's app container can be as small as a few megabytes
 # of disk and memory for everything in it.
