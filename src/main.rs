@@ -140,6 +140,9 @@ fn run(socket: Option<&str>, tree: &Mutex<Tree>, inv: &Invocation) -> Vec<Done> 
 }
 
 fn main() {
+    // The app is its container's first process, which gets no stop
+    // signal unless it asks: without this a stop waits for the kill.
+    usp::stop::exit_on_signal();
     let env = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let client_socket = env("LMAP_CLIENT_SOCKET");
     let socket = client_socket.as_deref();
